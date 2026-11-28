@@ -17,14 +17,15 @@ BADGING=$("$AAPT2" dump badging "$APK")
 echo "$BADGING" | head -3
 echo "$BADGING" | grep -q "application-debuggable" && fail "APK debuggable"
 echo "$BADGING" | grep -q "package: name='com.mabar.badminton'" || fail "applicationId salah"
-echo "$BADGING" | grep -q "sdkVersion:'24'" || fail "minSdk harus 24"
+echo "$BADGING" | grep -qE "^(minSdkVersion|sdkVersion):'24'$" || fail "minSdk harus 24"
 VER=$(node -p "require('./package.json').version")
 echo "$BADGING" | grep -q "versionName='$VER'" || fail "versionName != package.json ($VER)"
 
 echo "== Manifest"
 MAN=$("$AAPT2" dump xmltree --file AndroidManifest.xml "$APK")
-echo "$MAN" | grep -A0 "android:allowBackup" | grep -q "=0x0\|=false" || fail "allowBackup harus false"
-echo "$MAN" | grep "android:usesCleartextTraffic" | grep -q "=0x0\|=false" || fail "usesCleartextTraffic harus false"
+echo "$MAN" | grep -E "allowBackup|usesCleartextTraffic|debuggable|networkSecurityConfig" || true
+echo "$MAN" | grep -qE "android:allowBackup\([^)]*\)=(false|0x0)" || fail "allowBackup harus false"
+echo "$MAN" | grep -qE "android:usesCleartextTraffic\([^)]*\)=(false|0x0)" || fail "usesCleartextTraffic harus false"
 echo "$MAN" | grep -q "android:networkSecurityConfig" || fail "networkSecurityConfig hilang"
 
 echo "== Kode ter-minify (R8)"
