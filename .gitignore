@@ -1,0 +1,13 @@
+node_modules/
+dist/
+site/
+*.apk
+*.aab
+# Rahasia: JANGAN pernah commit keystore / password
+*.keystore
+*.jks
+*.p12
+keystore*/
+*.env
+.env*
+local.properties

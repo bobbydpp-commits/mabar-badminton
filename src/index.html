@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d58b0">
+<meta name="color-scheme" content="light dark">
+<title>Mabar Badminton</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/favicon.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="styles.css">
+<script src="vendor/capacitor.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<div class="upd" id="upd" role="status" hidden><span id="updTxt"></span><button id="updGo" type="button"></button><button id="updX" type="button" class="x" aria-label="Tutup pemberitahuan">×</button></div>
+<header>
+<svg class="court" viewBox="0 0 400 160" preserveAspectRatio="none" aria-hidden="true"><g fill="none" stroke="#fff" stroke-width="2"><rect x="10" y="10" width="380" height="140"/><line x1="200" y1="10" x2="200" y2="150"/><line x1="10" y1="24" x2="390" y2="24"/><line x1="10" y1="136" x2="390" y2="136"/><line x1="150" y1="10" x2="150" y2="150"/><line x1="250" y1="10" x2="250" y2="150"/><line x1="30" y1="10" x2="30" y2="150"/><line x1="370" y1="10" x2="370" y2="150"/><line x1="10" y1="80" x2="150" y2="80"/><line x1="250" y1="80" x2="390" y2="80"/></g></svg>
+<div class="in">
+<button class="gear" id="openSet" type="button" aria-label="Pengaturan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg></button>
+<h1 id="title">Mabar Badminton</h1>
+<div class="meta" id="meta"></div>
+<div class="stats" id="stats"></div>
+</div>
+</header>
+<main class="top">
+<h2>Lapangan</h2>
+<p class="hint">Tekan "Isi saran" untuk dapat 4 pemain yang paling jarang main, dibagi 2 tim seimbang. "Mulai" otomatis menambah +1 ke keempatnya.</p>
+<div class="courts" id="courts"></div>
+<div class="row mt"><button class="btn ghost" id="fillAll" type="button">Isi saran semua lapangan kosong</button></div>
+<h2>Pemain</h2>
+<div class="legend"><span>Cowok</span><span class="lf">Cewek</span></div>
+</main>
+<div class="bar"><div class="in" id="filters">
+<button class="chip" data-f="all" type="button">Semua</button>
+<button class="chip" data-f="A" type="button">A</button>
+<button class="chip" data-f="B" type="button">B</button>
+<button class="chip" data-f="C" type="button">C</button>
+<button class="chip" data-f="P" type="button">Cewek</button>
+<span class="sp"></span>
+<select id="sort" aria-label="Urutkan">
+<option value="list">Urut daftar</option>
+<option value="low">Paling jarang main</option>
+<option value="name">Nama A–Z</option>
+</select>
+</div></div>
+<main>
+<p class="hint" id="hint"></p>
+<ul id="list"></ul>
+
+<section class="tools">
+<h2>Kelola pemain</h2>
+<div class="row">
+<input id="newName" placeholder="Nama pemain baru" autocomplete="off" maxlength="60">
+<select id="newSkill" aria-label="Skill"></select>
+<select id="newSex" aria-label="Jenis kelamin"><option value="L">Cowok</option><option value="P">Cewek</option></select>
+<button class="btn" id="add" type="button">Tambah</button>
+</div>
+<div class="row">
+<button class="btn ghost" id="editBtn" type="button"></button>
+<button class="btn ghost" id="copy" type="button">Salin rekap</button>
+<button class="btn warn" id="reset" type="button">Reset semua ke 0</button>
+</div>
+<details>
+<summary>Tempel daftar baru (ganti semua)</summary>
+<p class="note">Satu pemain per baris, format: <b>Nama (A)</b> atau <b>Nama - B</b>. Semua dianggap cowok dan jumlah main kembali ke 0. Ubah yang cewek lewat Edit.</p>
+<textarea id="bulk" placeholder="Nama Satu (B)&#10;Nama Dua (A)" maxlength="20000"></textarea>
+<div class="row mt8"><button class="btn" id="bulkGo" type="button">Ganti daftar</button></div>
+</details>
+<p class="note">Skill: A = pro, B = intermediate, C = beginner. Pemain campuran (mis. A-B) ikut muncul di kedua filter. Matikan "Ikut saran" di mode Edit untuk pemain yang istirahat atau belum datang. Data tersimpan di HP ini saja.</p>
+</section>
+</main>
+
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="setTitle" hidden>
+<div class="sheet-in">
+<div class="sheet-h"><h2 id="setTitle">Pengaturan</h2><button class="btn ghost" id="closeSet" type="button">Tutup</button></div>
+
+<section class="card">
+<h3>Acara</h3>
+<label class="fld"><span>Judul</span><input id="cfTitle" type="text" maxlength="60" autocomplete="off"></label>
+<label class="fld"><span>Tanggal</span><input id="cfDate" type="date"></label>
+<div class="two">
+<label class="fld"><span>Jam mulai</span><input id="cfStart" type="time"></label>
+<label class="fld"><span>Jam selesai</span><input id="cfEnd" type="time"></label>
+</div>
+<label class="fld"><span>Jumlah lapangan</span><select id="cfCourts"></select></label>
+<div class="row m0"><button class="btn" id="cfSave" type="button">Simpan</button></div>
+</section>
+
+<section class="card">
+<h3>Sesi</h3>
+<p class="note">Mulai sesi baru: hitungan main semua pemain kembali ke 0 dan lapangan dikosongkan. Daftar pemain tetap.</p>
+<div class="row m0"><button class="btn warn" id="newSession" type="button">Sesi baru</button></div>
+</section>
+
+<section class="card">
+<h3>Data</h3>
+<p class="note">Simpan salinan data (pemain, hitungan, pengaturan) ke file, lalu pulihkan kapan saja. Data tidak pernah dikirim ke mana pun.</p>
+<div class="row m0"><button class="btn ghost" id="backup" type="button">Backup data</button><button class="btn ghost" id="restore" type="button">Pulihkan data</button></div>
+<input id="restoreFile" type="file" accept=".json,application/json" hidden>
+</section>
+
+<section class="card">
+<h3>Versi</h3>
+<p id="verTxt" class="ver"></p>
+<p id="updState" class="note"></p>
+<div class="row m0"><button class="btn ghost" id="chkUpd" type="button">Cek update</button><button class="btn" id="getUpd" type="button" hidden>Unduh update</button></div>
+</section>
+</div>
+</div>
+
+<div class="toast" id="toast" role="status"><span id="toastTxt"></span><button id="undo" type="button">Batalkan</button></div>
+<div class="dlg" id="dlg"><div role="alertdialog" aria-modal="true" aria-labelledby="dlgTxt"><p id="dlgTxt"></p><div class="row m0"><button class="btn warn" id="dlgOk" type="button">Ya</button><button class="btn ghost" id="dlgNo" type="button">Batal</button></div></div></div>
+</body>
+</html>

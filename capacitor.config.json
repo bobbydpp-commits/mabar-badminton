@@ -1,0 +1,16 @@
+{
+  "appId": "com.mabar.badminton",
+  "appName": "Mabar Badminton",
+  "webDir": "dist",
+  "loggingBehavior": "none",
+  "server": {
+    "androidScheme": "https",
+    "hostname": "localhost"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": false,
+    "webContentsDebuggingEnabled": false,
+    "appendUserAgent": "MabarBadminton"
+  }
+}

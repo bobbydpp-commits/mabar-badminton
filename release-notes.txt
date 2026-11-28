@@ -1,0 +1,1 @@
+Rilis pertama: aplikasi Android + PWA offline, Pengaturan acara, Sesi baru, Backup & Pulihkan data, update aman.

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Mabar Badminton</string>
+    <string name="title_activity_main">Mabar Badminton</string>
+    <string name="package_name">com.mabar.badminton</string>
+    <string name="custom_url_scheme">com.mabar.badminton</string>
+</resources>

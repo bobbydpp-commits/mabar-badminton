@@ -1,0 +1,136 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build APK bertanda tangan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      sha256: ${{ steps.hash.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Tag harus sama dengan versi package.json
+        id: meta
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          VER=$(node -p "require('./package.json').version")
+          [ "$TAG" = "v$VER" ] || { echo "::error::Tag $TAG tidak sama dengan package.json v$VER"; exit 1; }
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: npm run build
+      - run: npx cap sync android
+      - name: Build APK release bertanda tangan
+        working-directory: android
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          MABAR_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          MABAR_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          MABAR_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          [ -n "$KS_B64" ] || { echo "::error::Secret ANDROID_KEYSTORE_BASE64 belum diisi"; exit 1; }
+          export MABAR_KEYSTORE_PATH="$RUNNER_TEMP/release.keystore"
+          printf '%s' "$KS_B64" | base64 -d > "$MABAR_KEYSTORE_PATH"
+          ./gradlew --no-daemon assembleRelease
+          rm -f "$MABAR_KEYSTORE_PATH"
+      - name: Verifikasi tanda tangan = keystore yang sama
+        run: |
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --verbose --print-certs "$APK" | tee signer.txt
+          GOT=$(grep -m1 "certificate SHA-256 digest" signer.txt | awk '{print $NF}')
+          WANT=$(tr -d ' \r\n' < android/signing-cert-sha256.txt)
+          [ "$GOT" = "$WANT" ] || { echo "::error::Sertifikat penandatangan berbeda ($GOT != $WANT)"; exit 1; }
+      - run: bash scripts/check-apk.sh android/app/build/outputs/apk/release/app-release.apk
+      - name: Siapkan APK, SHA-256, version.json
+        id: hash
+        env:
+          VER: ${{ steps.meta.outputs.version }}
+          REPO: ${{ github.repository }}
+        run: |
+          mkdir -p out
+          NAME="mabar-badminton-v$VER.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "out/$NAME"
+          SHA=$(sha256sum "out/$NAME" | awk '{print $1}')
+          echo "$SHA  $NAME" > "out/$NAME.sha256"
+          echo "sha256=$SHA" >> "$GITHUB_OUTPUT"
+          cp -r dist site
+          node -e '
+            const [ver, sha, repo, name] = process.argv.slice(1);
+            const [a,b,c] = ver.split(".").map(Number);
+            const notes = require("fs").readFileSync("release-notes.txt","utf8").trim().slice(0,500);
+            const j = { version: ver, versionCode: a*10000+b*100+c, apkUrl: `https://github.com/${repo}/releases/download/v${ver}/${name}`, sha256: sha, notes, minSdk: 24 };
+            require("fs").writeFileSync("site/version.json", JSON.stringify(j, null, 2) + "\n");
+            console.log(j);
+          ' "$VER" "$SHA" "$REPO" "$NAME"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: apk
+          path: out/
+          retention-days: 3
+          if-no-files-found: error
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site/
+
+  release:
+    name: Upload ke GitHub Releases
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: apk
+          path: out
+      - name: Buat rilis
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          VER: ${{ needs.build.outputs.version }}
+          SHA: ${{ needs.build.outputs.sha256 }}
+        run: |
+          printf 'Mabar Badminton %s\n\nAPK Android: mabar-badminton-v%s.apk\nSHA-256: `%s`\n\nPWA: https://%s.github.io/%s/\n' \
+            "$VER" "$VER" "$SHA" "${REPO%%/*}" "${REPO##*/}" > notes.md
+          gh release create "$TAG" out/* --repo "$REPO" --title "Mabar Badminton $VER" --notes-file notes.md --verify-tag
+
+  pages:
+    name: Deploy PWA + version.json
+    needs: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hanya folder cache/updates (APK update yang sudah diverifikasi SHA-256) yang bisa dibagikan ke penginstal. -->
+<paths>
+    <cache-path name="updates" path="updates/" />
+</paths>
