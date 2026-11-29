@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="styles.css">
 <script src="vendor/capacitor.js" defer></script>
+<script src="logic.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
@@ -27,14 +28,21 @@
 <div class="stats" id="stats"></div>
 </div>
 </header>
+<div class="layout">
+<section class="col-courts" aria-label="Lapangan">
 <main class="top">
 <h2>Lapangan</h2>
-<p class="hint">Tekan "Isi saran" untuk dapat 4 pemain yang paling jarang main, dibagi 2 tim seimbang. "Mulai" otomatis menambah +1 ke keempatnya.</p>
+<p class="hint">Tekan "Isi saran" untuk dapat 4 pemain yang paling jarang main, dibagi 2 tim seimbang (4 cowok, 4 cewek, atau tiap tim 1 cowok + 1 cewek). "Mulai" otomatis menambah +1 ke keempatnya. Tap nama di kartu lapangan untuk mengganti pemain.</p>
 <div class="courts" id="courts"></div>
 <div class="row mt"><button class="btn ghost" id="fillAll" type="button">Isi saran semua lapangan kosong</button></div>
+</main>
+</section>
+<section class="col-players" aria-label="Pemain">
+<div class="ph">
 <h2>Pemain</h2>
 <div class="legend"><span>Cowok</span><span class="lf">Cewek</span></div>
-</main>
+<p class="paysum" id="paySum" role="status" hidden></p>
+</div>
 <div class="bar"><div class="in" id="filters">
 <button class="chip" data-f="all" type="button">Semua</button>
 <button class="chip" data-f="A" type="button">A</button>
@@ -74,6 +82,9 @@
 <p class="note">Skill: A = pro, B = intermediate, C = beginner. Pemain campuran (mis. A-B) ikut muncul di kedua filter. Matikan "Ikut saran" di mode Edit untuk pemain yang istirahat atau belum datang. Data tersimpan di HP ini saja.</p>
 </section>
 </main>
+</section>
+</div>
+<div class="finish"><button class="btn warn" id="finishAll" type="button">Selesai main (semua)</button><p class="note">Menutup semua lapangan dan menandai semua pemain selesai main untuk hari ini, lalu muncul tombol BAYAR.</p></div>
 
 <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="setTitle" hidden>
 <div class="sheet-in">
@@ -113,6 +124,7 @@
 </div>
 </div>
 
+<div class="dlg" id="pick"><div class="pick" role="dialog" aria-modal="true" aria-labelledby="pickTitle"><div class="pick-h"><div><h2 id="pickTitle">Ganti pemain</h2><p class="note" id="pickSub"></p></div><button class="btn ghost" id="pickClose" type="button">Batal</button></div><ul id="pickList" class="pick-list"></ul></div></div>
 <div class="toast" id="toast" role="status"><span id="toastTxt"></span><button id="undo" type="button">Batalkan</button></div>
 <div class="dlg" id="dlg"><div role="alertdialog" aria-modal="true" aria-labelledby="dlgTxt"><p id="dlgTxt"></p><div class="row m0"><button class="btn warn" id="dlgOk" type="button">Ya</button><button class="btn ghost" id="dlgNo" type="button">Batal</button></div></div></div>
 </body>

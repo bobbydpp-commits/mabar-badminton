@@ -125,3 +125,62 @@ h1{padding-right:52px}
 .upd button:disabled{opacity:.6}
 .offscreen{position:fixed;left:-9999px;top:0;opacity:0}
 body.lock{overflow:hidden}
+
+/* --- v1.1: selesai main, bayar/lunas, ganti pemain, landscape --- */
+body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+.ph{max-width:760px;margin:0 auto;padding:0 max(5vw,16px)}
+.paysum{margin:0 0 10px;font-weight:600;color:var(--c)}
+button.pl{width:100%;border:0;text-align:left;cursor:pointer;min-height:40px;-webkit-tap-highlight-color:transparent}
+button.pl:hover{outline:1px solid var(--line)}
+.pl .swp{color:var(--mute);font-size:13px;margin-left:2px}
+li{flex-wrap:wrap}
+li .foot{flex-basis:100%;display:flex;justify-content:flex-end;gap:8px;padding:0 0 2px}
+.mini{min-height:40px;padding:0 12px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--mute);font-size:14px;font-weight:600;cursor:pointer}
+li.done{background-image:repeating-linear-gradient(135deg,transparent 0 12px,rgba(138,150,168,.09) 12px 24px);box-shadow:inset 5px 0 0 var(--z)}
+li.done.f{box-shadow:inset 5px 0 0 var(--f)}
+li.done .nm{color:var(--mute)}
+li .info{flex:1;display:flex;align-items:center;gap:10px;min-height:56px}
+.nm small b.dn{display:inline-block;color:#fff;background:var(--z);border-radius:5px;padding:0 6px;font-size:12px;letter-spacing:.02em}
+.cnt.sm{width:44px;height:40px;font-size:24px}
+.pay{flex:none;min-width:92px;min-height:44px;padding:0 12px;border-radius:10px;border:2px solid var(--acc);background:var(--acc);color:#fff;font:800 18px/1 "Barlow Condensed",Barlow,sans-serif;letter-spacing:.06em;cursor:pointer}
+.pay.paid{background:var(--c);border-color:var(--c)}
+li.is-paid{border-color:var(--c)}
+.finish{max-width:760px;margin:0 auto;padding:0 max(5vw,16px) calc(40px + env(safe-area-inset-bottom))}
+.finish .btn{width:100%;min-height:52px;font-size:17px}
+.finish .btn:disabled{opacity:.45;cursor:default}
+.dlg>div.pick{max-width:520px;width:100%;max-height:min(80vh,640px);display:flex;flex-direction:column;padding:16px}
+.pick-h{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:8px}
+.pick-h h2{margin:0;font-size:24px}
+.pick-h .note{margin:2px 0 0}
+.pick-list{overflow-y:auto;overscroll-behavior:contain;gap:6px;padding:2px}
+.cand{width:100%;display:flex;align-items:center;gap:10px;min-height:56px;padding:6px 8px 6px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);text-align:left;cursor:pointer;box-shadow:inset 5px 0 0 var(--m)}
+.cand.f{background:var(--ftint);box-shadow:inset 5px 0 0 var(--f)}
+.cand.f .nm{color:var(--f)}
+.pick-list .empty{background:none;border:0;padding:16px}
+
+/* Landscape: 2 kolom — lapangan kiri, pemain kanan. Portrait tetap 1 kolom. */
+@media (orientation:landscape) and (min-width:640px){
+  .layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:0 8px;max-width:1280px;margin:0 auto;align-items:start}
+  .col-courts{position:sticky;top:0;max-height:100vh;max-height:100dvh;overflow-y:auto;overscroll-behavior:contain}
+  .col-courts main,.col-players main,.col-players .ph,.col-players .bar .in{max-width:none}
+  .col-courts main.top{padding-bottom:24px}
+  .col-courts main,.col-players main,.col-players .ph,.col-players .bar .in{padding-left:12px;padding-right:12px}
+  .col-players .ph{padding-top:12px}
+  .finish{max-width:1280px}
+  .finish .btn{max-width:480px}
+}
+@media (orientation:landscape) and (max-height:520px){
+  header{padding-top:calc(10px + env(safe-area-inset-top));padding-bottom:10px}
+  h1{font-size:30px}
+  .stats{margin-top:8px;gap:6px}
+  .st{padding:3px 10px}.st b{font-size:20px}
+  h2{margin-top:10px}
+  .bar .in{padding-top:6px;padding-bottom:6px;gap:6px}
+  .chip{min-height:38px;padding:0 10px}
+  .bar select{min-height:40px;font-size:15px;padding:0 6px;max-width:132px}
+  .bar .sp{display:none}
+}
+
+/* Kartu lapangan menyesuaikan lebar kolomnya sendiri (portrait sempit maupun kolom kiri landscape). */
+.col-courts{container-type:inline-size}
+@container (max-width:440px){.match{grid-template-columns:minmax(0,1fr)}.vs{text-align:center}}

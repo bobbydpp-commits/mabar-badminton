@@ -27,6 +27,7 @@ echo "$MAN" | grep -E "allowBackup|usesCleartextTraffic|debuggable|networkSecuri
 echo "$MAN" | grep -qE "android:allowBackup\([^)]*\)=(false|0x0)" || fail "allowBackup harus false"
 echo "$MAN" | grep -qE "android:usesCleartextTraffic\([^)]*\)=(false|0x0)" || fail "usesCleartextTraffic harus false"
 echo "$MAN" | grep -q "android:networkSecurityConfig" || fail "networkSecurityConfig hilang"
+echo "$MAN" | grep -q "screenOrientation" && fail "Orientasi tidak boleh dikunci (screenOrientation)"
 
 echo "== Kode ter-minify (R8)"
 unzip -l "$APK" | grep -q "classes.dex" || fail "classes.dex tidak ada"

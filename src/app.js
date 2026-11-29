@@ -2,77 +2,21 @@
 'use strict';
 (() => {
 const APP_VERSION = '__APP_VERSION__';
-const KEY = 'mabar-app-v1';
-const SKILLS = ['A', 'A-B', 'B', 'C-B', 'C', '0'];
-const FILTERS = ['all', 'A', 'B', 'C', 'P'];
-const SORTS = ['list', 'low', 'name'];
-const MAX_PLAYERS = 300, MAX_COURTS = 8, MAX_NAME = 60, MAX_RESTORE_BYTES = 1024 * 1024;
+const KEY = 'mabar-app-v1'; // JANGAN diganti: data lama dibaca dari kunci ini (lihat UPGRADE.md)
+const L = window.MabarLogic;
+const { SKILLS, FILTERS, SORTS, MAX_PLAYERS, MAX_COURTS, MAX_NAME, cleanText, normSkill, intIn, validDate, validTime, todayISO, mk, defaultCfg, emptyCourts, sanitize } = L;
+const MAX_RESTORE_BYTES = 1024 * 1024;
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 /* ---------- platform ---------- */
 const Cap = window.Capacitor;
 const NATIVE = !!(Cap && typeof Cap.isNativePlatform === 'function' && Cap.isNativePlatform());
 const Native = NATIVE && typeof Cap.registerPlugin === 'function' && Cap.isPluginAvailable('MabarNative') ? Cap.registerPlugin('MabarNative') : null;
 
-/* ---------- validasi & sanitasi (input selalu diperlakukan sebagai teks) ---------- */
-const BAD_CHARS = new RegExp('[' + [[0x0, 0x1f], [0x7f, 0x9f], [0x2028, 0x202e], [0x2066, 0x2069]].map(([a, b]) => String.fromCharCode(92) + 'u' + a.toString(16).padStart(4, '0') + '-' + String.fromCharCode(92) + 'u' + b.toString(16).padStart(4, '0')).join('') + ']', 'g');
-const cleanText = (v, max) => String(v ?? '').replace(BAD_CHARS, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
-function normSkill(v) {
-  const s = String(v ?? '').toUpperCase().replace(/\s/g, '');
-  if (SKILLS.includes(s)) return s;
-  if (s === 'B-A') return 'A-B';
-  if (s === 'B-C') return 'C-B';
-  return /^[ABC0]/.test(s) ? s[0] : '0';
-}
-const intIn = (v, lo, hi, d) => { const n = Number(v); return Number.isInteger(n) && n >= lo && n <= hi ? n : d; };
-const validDate = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(new Date(v + 'T00:00:00'));
-const validTime = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
-let uid = 0;
-const newId = () => 'p' + (++uid) + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-const mk = (n, s, g, x) => ({ id: newId(), n: cleanText(n, MAX_NAME) || 'Tanpa nama', s: normSkill(s), g: g ? 1 : 0, x: x === 'P' ? 'P' : 'L', c: 0, on: true });
-const defaultCfg = () => ({ title: 'Mabar Badminton', date: todayISO(), start: '17:00', end: '19:00', courts: 3 });
-const emptyCourts = n => Array.from({ length: n }, () => null);
-
-/** Membangun state baru yang bersih dari data mentah (localStorage / file backup). Tidak pernah menyalin objek mentah. */
-function sanitize(raw) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Format data tidak dikenal');
-  if (!Array.isArray(raw.players)) throw new Error('Data pemain tidak ditemukan');
-  if (raw.players.length > MAX_PLAYERS) throw new Error(`Terlalu banyak pemain (maks ${MAX_PLAYERS})`);
-  const rc = raw.cfg && typeof raw.cfg === 'object' ? raw.cfg : {};
-  const d = defaultCfg();
-  const cfg = {
-    title: cleanText(rc.title, MAX_NAME) || d.title,
-    date: validDate(rc.date) ? rc.date : d.date,
-    start: validTime(rc.start) ? rc.start : d.start,
-    end: validTime(rc.end) ? rc.end : d.end,
-    courts: intIn(rc.courts, 1, MAX_COURTS, Array.isArray(raw.courts) && raw.courts.length >= 1 && raw.courts.length <= MAX_COURTS ? raw.courts.length : d.courts)
-  };
-  const seen = new Set(), players = [];
-  for (const p of raw.players) {
-    if (!p || typeof p !== 'object') continue;
-    const n = cleanText(p.n, MAX_NAME);
-    if (!n) continue;
-    let id = typeof p.id === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(p.id) && !seen.has(p.id) ? p.id : newId();
-    seen.add(id);
-    players.push({ id, n, s: normSkill(p.s), g: p.g ? 1 : 0, x: p.x === 'P' ? 'P' : 'L', c: intIn(p.c, 0, 9999, 0), on: p.on !== false });
-  }
-  const used = new Set();
-  const courts = emptyCourts(cfg.courts).map((_, i) => {
-    const c = Array.isArray(raw.courts) ? raw.courts[i] : null;
-    if (!c || typeof c !== 'object' || !Array.isArray(c.ids) || c.ids.length !== 4) return null;
-    const ids = c.ids.map(String);
-    if (new Set(ids).size !== 4 || ids.some(x => !seen.has(x) || used.has(x))) return null;
-    ids.forEach(x => used.add(x));
-    return { ids, key: ids.slice().sort().join(), live: c.live === true };
-  });
-  return { players, courts, cfg, f: FILTERS.includes(raw.f) ? raw.f : 'all', sort: SORTS.includes(raw.sort) ? raw.sort : 'list' };
-}
-
-/* ---------- state ---------- */
-let st = { players: [], courts: emptyCourts(3), cfg: defaultCfg(), f: 'all', sort: 'list' };
+/* ---------- state (dengan migrasi data versi lama lewat sanitize) ---------- */
+let st = { v: L.SCHEMA, players: [], courts: emptyCourts(3), cfg: defaultCfg(), f: 'all', sort: 'list' };
 try {
   const raw = localStorage.getItem(KEY);
   if (raw) {
@@ -85,42 +29,12 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catc
 if (!NATIVE && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
 const opts = sel => SKILLS.map(s => `<option value="${s}"${s === sel ? ' selected' : ''}>${s}</option>`).join('');
-const sv = { A: 3, B: 2, C: 1, '0': 2 };
-const lvl = s => { const p = s.split('-').map(k => sv[k] ?? 2); return p.reduce((a, b) => a + b, 0) / p.length; };
 const find = id => st.players.find(p => p.id === id);
 const courtOf = id => st.courts.findIndex(c => c && c.ids.includes(id));
 const skillBadge = s => `<span class="sk" data-s="${esc(s)}">${esc(s)}</span>`;
+const sexTxt = p => p.x === 'P' ? 'Cewek' : 'Cowok';
 $('newSkill').innerHTML = opts('B');
 $('cfCourts').innerHTML = Array.from({ length: MAX_COURTS }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('');
-
-/* ---------- saran lapangan ---------- */
-function bestSplit(q) {
-  let best = null;
-  for (const [a, b, c, d] of [[0, 1, 2, 3], [0, 2, 1, 3], [0, 3, 1, 2]]) {
-    const t1 = [q[a], q[b]], t2 = [q[c], q[d]];
-    const diff = Math.abs(lvl(t1[0].s) + lvl(t1[1].s) - lvl(t2[0].s) - lvl(t2[1].s));
-    const fx = t => t.filter(p => p.x === 'P').length;
-    const cost = diff + (Math.abs(fx(t1) - fx(t2)) >= 2 ? 0.6 : 0);
-    if (!best || cost < best.cost) best = { cost, diff, ids: [t1[0].id, t1[1].id, t2[0].id, t2[1].id] };
-  }
-  return best;
-}
-function suggest(ci, avoid) {
-  const busy = new Set(st.courts.flatMap((c, i) => c && i !== ci ? c.ids : []));
-  const av = st.players.filter(p => p.on !== false && !busy.has(p.id)).map(p => ({ p, r: Math.random() }));
-  if (av.length < 4) return null;
-  av.sort((a, b) => a.p.c - b.p.c || a.r - b.r);
-  const pool = av.slice(0, Math.min(av.length, 10)).map(o => o.p);
-  let best = null; const n = pool.length;
-  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) for (let k = j + 1; k < n; k++) for (let l = k + 1; l < n; l++) {
-    const q = [pool[i], pool[j], pool[k], pool[l]], L = q.map(p => lvl(p.s));
-    const sp = bestSplit(q);
-    const key = q.map(p => p.id).sort().join();
-    const cost = q.reduce((a, p) => a + p.c, 0) * 4 + (Math.max(...L) - Math.min(...L)) * 1.5 + sp.cost * 2 + Math.random() * 0.8 + (avoid && key === avoid ? 50 : 0);
-    if (!best || cost < best.cost) best = { cost, ids: sp.ids, key };
-  }
-  return best && { ids: best.ids, key: best.key, live: false };
-}
 
 /* ---------- tampilan ---------- */
 function fmtDate(iso, long) {
@@ -136,15 +50,17 @@ function renderHeader() {
   const jam = `${c.start.replace(':', '.')}–${c.end.replace(':', '.')}`;
   $('meta').textContent = [fmtDate(c.date, true), jam, `${c.courts} lapangan`].filter(Boolean).join(' · ');
 }
-function plHtml(id) {
-  const p = find(id); if (!p) return '<div class="pl"><i>pemain dihapus</i></div>';
-  return `<div class="pl${p.x === 'P' ? ' f' : ''}">${esc(p.n)} <i>${p.c}x</i>${skillBadge(p.s)}</div>`;
+function plHtml(id, ci, slot) {
+  const p = find(id);
+  const inner = p ? `${esc(p.n)} <i>${p.c}x</i>${skillBadge(p.s)}` : '<i>pemain dihapus</i>';
+  const label = p ? `Ganti ${esc(p.n)}` : 'Pilih pengganti';
+  return `<button type="button" class="pl${p && p.x === 'P' ? ' f' : ''}" data-sw="${ci}" data-slot="${slot}" aria-label="${label}">${inner}<span class="swp" aria-hidden="true">⇄</span></button>`;
 }
 function renderCourts() {
   $('courts').innerHTML = st.courts.map((c, i) => {
     const h = `<div class="ct-h"><b>Lapangan ${i + 1}</b><span class="tag">${!c ? 'Kosong' : c.live ? 'Sedang main' : 'Saran'}</span></div>`;
     if (!c) return `<div class="ct">${h}<div class="acts"><button class="btn" type="button" data-c="fill" data-i="${i}">Isi saran</button></div></div>`;
-    const m = `<div class="match"><div class="team">${plHtml(c.ids[0])}${plHtml(c.ids[1])}</div><span class="vs">VS</span><div class="team">${plHtml(c.ids[2])}${plHtml(c.ids[3])}</div></div>`;
+    const m = `<div class="match"><div class="team">${plHtml(c.ids[0], i, 0)}${plHtml(c.ids[1], i, 1)}</div><span class="vs">VS</span><div class="team">${plHtml(c.ids[2], i, 2)}${plHtml(c.ids[3], i, 3)}</div></div>`;
     const a = c.live ? `<button class="btn" type="button" data-c="done" data-i="${i}">Selesai</button>` :
       `<button class="btn" type="button" data-c="start" data-i="${i}">Mulai (+1 ke 4 pemain)</button><button class="btn ghost" type="button" data-c="swap" data-i="${i}">Ganti saran</button><button class="btn ghost" type="button" data-c="clear" data-i="${i}">Kosongkan</button>`;
     return `<div class="ct${c.live ? ' live' : ''}">${h}${m}<div class="acts">${a}</div></div>`;
@@ -158,36 +74,57 @@ function view() {
   if (st.sort === 'name') ps.sort((a, b) => a.n.localeCompare(b.n, 'id'));
   return ps;
 }
+function rowHtml(p, min, max) {
+  const ci = courtOf(p.id), cc = ci >= 0 ? st.courts[ci] : null;
+  const id = esc(p.id), nm = esc(p.n);
+  const sub = [p.done ? '<b class="dn">Selesai main</b>' : '', p.g ? 'join threads' : '', cc ? `<b>${cc.live ? 'Main' : 'Saran'} lap ${ci + 1}</b>` : '', p.on === false && !p.done ? 'tidak ikut saran' : ''].filter(Boolean).join(' · ');
+  const subHtml = sub ? `<small>${sub}</small>` : '';
+  if (p.done) {
+    const pay = p.paid
+      ? `<button class="pay paid" type="button" data-pay="${id}" aria-label="${nm} sudah lunas. Tekan untuk membatalkan">✓ LUNAS</button>`
+      : `<button class="pay" type="button" data-pay="${id}" aria-label="Tandai ${nm} sudah bayar">BAYAR</button>`;
+    return `<li data-id="${id}" class="done${p.x === 'P' ? ' f' : ''}${p.paid ? ' is-paid' : ''}"><div class="info"><span class="no">${p.i + 1}</span><span class="nm">${nm}${subHtml}</span>${pay}<span class="cnt sm">${p.c}</span></div><div class="foot"><button class="mini" type="button" data-undone="${id}">Batal selesai</button></div></li>`;
+  }
+  const cls = [p.x === 'P' ? 'f' : '', max > min && p.c === min ? 'low' : '', p.on === false ? 'off' : ''].join(' ');
+  return `<li data-id="${id}" class="${cls}"><button class="tap" type="button" data-inc="${id}" aria-label="Tambah main ${nm}"><span class="no">${p.i + 1}</span><span class="nm">${nm}${subHtml}</span>${skillBadge(p.s)}<span class="cnt ${p.c ? '' : 'zero'}">${p.c}</span></button><button class="minus" type="button" data-dec="${id}" aria-label="Kurangi ${nm}"${p.c ? '' : ' disabled'}>−</button><div class="foot"><button class="mini" type="button" data-done="${id}" aria-label="Selesai main ${nm}">Selesai main</button></div></li>`;
+}
 function render(popId) {
   renderHeader();
   const all = st.players;
   const cs = all.map(p => p.c), min = cs.length ? Math.min(...cs) : 0, max = cs.length ? Math.max(...cs) : 0;
-  $('stats').innerHTML = `<div class="st"><b>${all.length}</b><span>pemain (${all.filter(p => p.x === 'P').length} cewek)</span></div><div class="st"><b>${all.filter(p => p.c === 0).length}</b><span>belum main</span></div><div class="st"><b>${min}–${max}</b><span>jarak main</span></div>`;
+  const pay = L.paySummary(all);
+  $('stats').innerHTML = `<div class="st"><b>${all.length}</b><span>pemain (${all.filter(p => p.x === 'P').length} cewek)</span></div><div class="st"><b>${all.filter(p => p.c === 0).length}</b><span>belum main</span></div><div class="st"><b>${min}–${max}</b><span>jarak main</span></div>` +
+    (pay.done ? `<div class="st"><b>${pay.paid}/${pay.done}</b><span>lunas</span></div>` : '');
+  $('paySum').hidden = !pay.done;
+  $('paySum').textContent = `${pay.paid} dari ${pay.done} pemain sudah lunas`;
   document.querySelectorAll('.chip').forEach(b => b.setAttribute('aria-pressed', b.dataset.f === st.f));
   $('sort').value = st.sort;
   $('editBtn').textContent = editing ? 'Selesai edit' : 'Edit nama, skill & cewek/cowok';
-  $('hint').textContent = editing ? 'Mode edit: ubah data, lalu tekan "Selesai edit".' : 'Tap nama pemain untuk menambah 1 permainan secara manual. Tombol − untuk mengurangi kalau salah tekan.';
+  $('hint').textContent = editing ? 'Mode edit: ubah data, lalu tekan "Selesai edit".' : 'Tap nama pemain untuk menambah 1 permainan secara manual. Tombol − untuk mengurangi kalau salah tekan. "Selesai main" untuk pemain yang sudah pulang.';
   renderCourts();
   const ps = view();
-  $('list').innerHTML = ps.length ? ps.map(p => {
-    const ci = courtOf(p.id), cc = ci >= 0 ? st.courts[ci] : null;
-    const sub = [p.g ? 'join threads' : '', cc ? `<b>${cc.live ? 'Main' : 'Saran'} lap ${ci + 1}</b>` : '', p.on === false ? 'tidak ikut saran' : ''].filter(Boolean).join(' · ');
-    const cls = [p.x === 'P' ? 'f' : '', max > min && p.c === min ? 'low' : '', p.on === false ? 'off' : ''].join(' ');
-    return editing ?
-      `<li data-id="${esc(p.id)}" class="${p.x === 'P' ? 'f' : ''}"><div class="edit-row"><input type="text" data-k="n" value="${esc(p.n)}" maxlength="${MAX_NAME}" aria-label="Nama"><select data-k="s" aria-label="Skill">${opts(p.s)}</select><select data-k="x" aria-label="Jenis kelamin"><option value="L"${p.x === 'L' ? ' selected' : ''}>Cowok</option><option value="P"${p.x === 'P' ? ' selected' : ''}>Cewek</option></select><label class="chk"><input type="checkbox" data-k="on"${p.on !== false ? ' checked' : ''}>Ikut saran</label><button class="del" type="button" data-del="${esc(p.id)}">Hapus</button></div></li>` :
-      `<li data-id="${esc(p.id)}" class="${cls}"><button class="tap" type="button" data-inc="${esc(p.id)}" aria-label="Tambah main ${esc(p.n)}"><span class="no">${p.i + 1}</span><span class="nm">${esc(p.n)}${sub ? `<small>${sub}</small>` : ''}</span>${skillBadge(p.s)}<span class="cnt ${p.c ? '' : 'zero'}${p.id === popId ? ' pop' : ''}">${p.c}</span></button><button class="minus" type="button" data-dec="${esc(p.id)}" aria-label="Kurangi ${esc(p.n)}"${p.c ? '' : ' disabled'}>−</button></li>`;
-  }).join('') : (st.players.length ? '<li class="empty">Tidak ada pemain di filter ini.</li>' : '<li class="empty">Belum ada pemain. Tambahkan di bagian Kelola pemain, atau tempel daftar sekaligus.</li>');
+  $('list').innerHTML = ps.length ? ps.map(p => editing ?
+    `<li data-id="${esc(p.id)}" class="${p.x === 'P' ? 'f' : ''}"><div class="edit-row"><input type="text" data-k="n" value="${esc(p.n)}" maxlength="${MAX_NAME}" aria-label="Nama"><select data-k="s" aria-label="Skill">${opts(p.s)}</select><select data-k="x" aria-label="Jenis kelamin"><option value="L"${p.x === 'L' ? ' selected' : ''}>Cowok</option><option value="P"${p.x === 'P' ? ' selected' : ''}>Cewek</option></select><label class="chk"><input type="checkbox" data-k="on"${p.on !== false ? ' checked' : ''}>Ikut saran</label><button class="del" type="button" data-del="${esc(p.id)}">Hapus</button></div></li>` :
+    rowHtml(p, min, max)).join('') : (st.players.length ? '<li class="empty">Tidak ada pemain di filter ini.</li>' : '<li class="empty">Belum ada pemain. Tambahkan di bagian Kelola pemain, atau tempel daftar sekaligus.</li>');
+  if (popId) { const el = document.querySelector(`#list li[data-id="${CSS.escape(popId)}"] .cnt`); if (el) el.classList.add('pop'); }
+  $('finishAll').disabled = !all.length || all.every(p => p.done) && st.courts.every(c => !c);
 }
-function toast(txt, undo) {
+function toast(txt, undo, ms = 4000) {
   last = undo; $('undo').hidden = !undo; $('toastTxt').textContent = txt; $('toast').classList.add('show');
-  clearTimeout(tt); tt = setTimeout(() => { $('toast').classList.remove('show'); last = null; }, 4000);
+  clearTimeout(tt); tt = setTimeout(() => { $('toast').classList.remove('show'); last = null; }, ms);
 }
-function ask(txt, ok) { $('dlgTxt').textContent = txt; $('dlg').classList.add('show'); $('dlgOk').focus(); $('dlgOk').onclick = () => { $('dlg').classList.remove('show'); ok(); }; }
+function ask(txt, ok, okLabel = 'Ya') { $('dlgTxt').textContent = txt; $('dlgOk').textContent = okLabel; $('dlg').classList.add('show'); $('dlgOk').focus(); $('dlgOk').onclick = () => { $('dlg').classList.remove('show'); ok(); }; }
 $('dlgNo').onclick = () => $('dlg').classList.remove('show');
 
-/* ---------- aksi lapangan & pemain ---------- */
-function fill(i, avoid) { const s = suggest(i, avoid); if (!s) { toast('Pemain yang tersedia kurang dari 4', null); return false; } st.courts[i] = s; return true; }
+/* ---------- aksi lapangan ---------- */
+function fill(i, avoid) {
+  const s = L.suggest(st.players, st.courts, i, avoid);
+  if (s.error) { toast(s.error, null, 7000); return false; }
+  st.courts[i] = s; return true;
+}
 $('courts').addEventListener('click', e => {
+  const sw = e.target.closest('[data-sw]');
+  if (sw) return openPicker(+sw.dataset.sw, +sw.dataset.slot);
   const b = e.target.closest('[data-c]'); if (!b) return; const i = +b.dataset.i, c = st.courts[i], a = b.dataset.c;
   if (a === 'fill') { fill(i); }
   else if (!c) return;
@@ -197,11 +134,68 @@ $('courts').addEventListener('click', e => {
   else if (a === 'done') { st.courts[i] = null; toast(`Lapangan ${i + 1} selesai`, () => { st.courts[i] = c; }); }
   save(); render();
 });
-$('fillAll').onclick = () => { let n = 0; st.courts.forEach((c, i) => { if (!c && fill(i)) n++; }); if (n) toast(`${n} lapangan diisi saran`, null); else if (st.courts.every(Boolean)) toast('Semua lapangan sudah terisi', null); save(); render(); };
+$('fillAll').onclick = () => {
+  let n = 0, err = '';
+  st.courts.forEach((c, i) => { if (c) return; const s = L.suggest(st.players, st.courts, i); if (s.error) err = err || s.error; else { st.courts[i] = s; n++; } });
+  if (n) toast(`${n} lapangan diisi saran${err ? '. Sisanya: ' + err : ''}`, null, err ? 7000 : 4000);
+  else if (st.courts.every(Boolean)) toast('Semua lapangan sudah terisi', null);
+  else toast(err, null, 7000);
+  save(); render();
+};
+
+/* ---------- ganti pemain manual ---------- */
+let pickCtx = null, pickFocus = null;
+function openPicker(ci, slot) {
+  const c = st.courts[ci]; if (!c) return;
+  const old = find(c.ids[slot]);
+  const cands = L.replacementCandidates(st.players, st.courts, ci, slot);
+  pickCtx = { ci, slot, oldId: c.ids[slot] };
+  $('pickTitle').textContent = old ? `Ganti ${old.n}` : 'Pilih pengganti';
+  $('pickSub').textContent = `Lapangan ${ci + 1}${c.live ? ' · sedang main: +1 pindah ke pengganti' : ''} · urut paling cocok`;
+  $('pickList').innerHTML = cands.length ? cands.map(p =>
+    `<li><button type="button" class="cand${p.x === 'P' ? ' f' : ''}" data-pick="${esc(p.id)}"><span class="nm">${esc(p.n)}<small>${sexTxt(p)} · ${p.c}x main${p.on === false ? ' · tidak ikut saran' : ''}</small></span>${skillBadge(p.s)}<span class="cnt sm${p.c ? '' : ' zero'}">${p.c}</span></button></li>`).join('')
+    : '<li class="empty">Tidak ada pengganti yang tersedia dan sesuai aturan (4 cowok, 4 cewek, atau tiap tim 1 cowok + 1 cewek).</li>';
+  pickFocus = document.activeElement;
+  $('pick').classList.add('show');
+  const first = $('pickList').querySelector('button'); (first || $('pickClose')).focus();
+}
+function closePicker() { $('pick').classList.remove('show'); pickCtx = null; if (pickFocus && document.contains(pickFocus)) pickFocus.focus(); }
+$('pickClose').onclick = closePicker;
+$('pick').addEventListener('click', e => { if (e.target === $('pick')) closePicker(); });
+$('pickList').addEventListener('click', e => {
+  const b = e.target.closest('[data-pick]'); if (!b || !pickCtx) return;
+  const { ci, slot, oldId } = pickCtx, c = st.courts[ci];
+  if (!c || c.ids[slot] !== oldId) return closePicker();
+  // validasi ulang saat menekan (data bisa berubah)
+  if (!L.replacementCandidates(st.players, st.courts, ci, slot).some(p => p.id === b.dataset.pick)) { closePicker(); return toast('Pemain itu tidak bisa dipilih lagi', null); }
+  const before = { ids: c.ids.slice(), key: c.key }, oldP = find(oldId), newP = find(b.dataset.pick);
+  const oc = oldP ? oldP.c : 0, nc = newP.c;
+  const ch = L.applyReplacement(st.players, c, slot, newP.id);
+  closePicker(); save(); render();
+  toast(`${oldP ? oldP.n : 'Pemain'} diganti ${newP.n}${ch.moved ? ' (+1 dipindah)' : ''}`, () => { c.ids = before.ids; c.key = before.key; if (oldP) oldP.c = oc; newP.c = nc; });
+});
+
+/* ---------- daftar pemain ---------- */
+function markDone(p) {
+  const prev = { done: p.done, paid: p.paid }, ci = courtOf(p.id), court = ci >= 0 ? st.courts[ci] : null;
+  p.done = true;
+  let note = '';
+  if (court && !court.live) { st.courts[ci] = null; note = ` Saran lapangan ${ci + 1} dikosongkan.`; }
+  save(); render();
+  toast(`${p.n} selesai main.${note}`, () => { p.done = prev.done; p.paid = prev.paid; if (court && !court.live) st.courts[ci] = court; });
+}
 $('list').addEventListener('click', e => {
-  const inc = e.target.closest('[data-inc]'), dec = e.target.closest('[data-dec]'), del = e.target.closest('[data-del]');
-  if (inc) { const p = find(inc.dataset.inc); if (!p) return; p.c++; save(); render(p.id); toast(`${p.n} +1 → ${p.c}x main`, () => { p.c--; }); }
+  const t = s => e.target.closest(s);
+  const inc = t('[data-inc]'), dec = t('[data-dec]'), del = t('[data-del]'), dn = t('[data-done]'), und = t('[data-undone]'), pay = t('[data-pay]');
+  if (inc) { const p = find(inc.dataset.inc); if (!p || p.done) return; p.c++; save(); render(p.id); toast(`${p.n} +1 → ${p.c}x main`, () => { p.c--; }); }
   else if (dec) { const p = find(dec.dataset.dec); if (p && p.c > 0) { p.c--; save(); render(); toast(`${p.n} −1 → ${p.c}x main`, () => { p.c++; }); } }
+  else if (dn) { const p = find(dn.dataset.done); if (p && !p.done) markDone(p); }
+  else if (und) { const p = find(und.dataset.undone); if (!p) return; const paid = p.paid; p.done = false; p.paid = false; save(); render(); toast(`${p.n} batal selesai${paid ? ' (status lunas dihapus)' : ''}`, () => { p.done = true; p.paid = paid; }); }
+  else if (pay) {
+    const p = find(pay.dataset.pay); if (!p || !p.done) return;
+    if (!p.paid) { p.paid = true; save(); render(); toast(`${p.n} LUNAS`, () => { p.paid = false; }); }
+    else ask(`Batalkan status LUNAS untuk ${p.n}? Akan kembali ke BAYAR.`, () => { p.paid = false; save(); render(); toast(`${p.n} kembali belum bayar`, () => { p.paid = true; }); }, 'Batalkan LUNAS');
+  }
   else if (del) { const p = find(del.dataset.del); if (!p) return; ask(`Hapus ${p.n} dari daftar?`, () => { const i = st.players.indexOf(p); st.players.splice(i, 1); save(); render(); toast(`${p.n} dihapus`, () => { st.players.splice(i, 0, p); }); }); }
 });
 $('list').addEventListener('change', e => {
@@ -223,12 +217,17 @@ $('add').onclick = () => {
   st.players.push(mk(n, $('newSkill').value, 0, $('newSex').value)); $('newName').value = ''; save(); render(); toast(`${n} ditambahkan`, () => { st.players.pop(); });
 };
 $('newName').addEventListener('keydown', e => { if (e.key === 'Enter') $('add').click(); });
-function resetCounts(msg, also) {
-  const old = st.players.map(p => p.c), oc = st.courts.slice(), ocfg = { ...st.cfg };
-  st.players.forEach(p => { p.c = 0; }); st.courts = emptyCourts(st.cfg.courts); if (also) also();
-  save(); render(); toast(msg, () => { st.players.forEach((p, i) => { p.c = old[i] ?? p.c; }); st.courts = oc; st.cfg = ocfg; });
-}
-$('reset').onclick = () => ask('Reset jumlah main semua pemain ke 0 dan kosongkan lapangan?', () => resetCounts('Semua direset'));
+function snapshot() { return { ps: st.players.map(p => ({ p, c: p.c, done: p.done, paid: p.paid })), courts: st.courts.slice(), cfg: { ...st.cfg } }; }
+function restoreSnap(s) { s.ps.forEach(o => { o.p.c = o.c; o.p.done = o.done; o.p.paid = o.paid; }); st.courts = s.courts; st.cfg = s.cfg; }
+$('reset').onclick = () => ask('Reset jumlah main semua pemain ke 0 dan kosongkan lapangan?', () => {
+  const s = snapshot(); st.players.forEach(p => { p.c = 0; }); st.courts = emptyCourts(st.cfg.courts);
+  save(); render(); toast('Semua direset', () => restoreSnap(s));
+});
+$('finishAll').onclick = () => ask('Selesai main untuk semua? Semua lapangan ditutup dan semua pemain ditandai selesai main hari ini. Status bayar tidak berubah.', () => {
+  const s = snapshot(); st.courts = emptyCourts(st.cfg.courts); st.players.forEach(p => { p.done = true; });
+  save(); render(); toast('Semua selesai main. Tandai yang sudah bayar.', () => restoreSnap(s), 6000);
+  $('list').scrollIntoView({ block: 'start' });
+}, 'Selesai semua');
 $('bulkGo').onclick = () => {
   const rows = $('bulk').value.split('\n').map(l => l.replace(/^\s*\d+[.)]\s*/, '').trim()).filter(Boolean).slice(0, MAX_PLAYERS);
   const ps = rows.map(l => {
@@ -245,9 +244,13 @@ async function copyText(t) {
   document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove();
   if (!ok) throw new Error('copy');
 }
+function rekap() {
+  const pay = L.paySummary(st.players);
+  const head = `Rekap mabar ${fmtDate(st.cfg.date)}` + (pay.done ? `\nLunas: ${pay.paid} dari ${pay.done} pemain` : '');
+  return head + '\n' + st.players.map((p, i) => `${i + 1}. ${p.n} (${p.s}${p.x === 'P' ? ', cewek' : ''}): ${p.c}x${p.done ? (p.paid ? ' · LUNAS' : ' · BELUM BAYAR') : ''}`).join('\n');
+}
 $('copy').onclick = async () => {
-  const t = `Rekap mabar ${fmtDate(st.cfg.date)}\n` + st.players.map((p, i) => `${i + 1}. ${p.n} (${p.s}${p.x === 'P' ? ', cewek' : ''}): ${p.c}x`).join('\n');
-  try { await copyText(t); toast('Rekap disalin', null); } catch (e) { toast('Gagal menyalin di tampilan ini', null); }
+  try { await copyText(rekap()); toast('Rekap disalin', null); } catch (e) { toast('Gagal menyalin di tampilan ini', null); }
 };
 
 /* ---------- pengaturan ---------- */
@@ -262,7 +265,9 @@ $('openSet').onclick = openSettings;
 $('closeSet').onclick = closeSettings;
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
-  if ($('dlg').classList.contains('show')) $('dlg').classList.remove('show'); else if (!$('sheet').hidden) closeSettings();
+  if ($('dlg').classList.contains('show')) $('dlg').classList.remove('show');
+  else if ($('pick').classList.contains('show')) closePicker();
+  else if (!$('sheet').hidden) closeSettings();
 });
 $('cfSave').onclick = () => {
   const title = cleanText($('cfTitle').value, MAX_NAME), date = $('cfDate').value, start = $('cfStart').value, end = $('cfEnd').value;
@@ -280,14 +285,16 @@ $('cfSave').onclick = () => {
   const lost = st.courts.slice(courts).filter(Boolean);
   if (lost.length) ask(`${lost.length} lapangan yang sedang terisi akan dihapus (hitungan main tetap). Lanjut?`, apply); else apply();
 };
-$('newSession').onclick = () => ask('Mulai sesi baru? Hitungan main semua pemain kembali ke 0 dan lapangan dikosongkan. Daftar pemain tetap. Tanggal diganti ke hari ini.', () => {
-  resetCounts('Sesi baru dimulai', () => { st.cfg = { ...st.cfg, date: todayISO() }; });
-  closeSettings();
+$('newSession').onclick = () => ask('Mulai sesi baru? Hitungan main, status selesai main, dan status bayar semua pemain direset, lapangan dikosongkan. Daftar pemain tetap. Tanggal diganti ke hari ini.', () => {
+  const s = snapshot();
+  st.players.forEach(p => { p.c = 0; p.done = false; p.paid = false; });
+  st.courts = emptyCourts(st.cfg.courts); st.cfg = { ...st.cfg, date: todayISO() };
+  save(); render(); closeSettings(); toast('Sesi baru dimulai', () => restoreSnap(s));
 });
 
 /* ---------- backup & pulihkan ---------- */
 $('backup').onclick = async () => {
-  const data = { app: 'mabar-badminton', format: 1, version: APP_VERSION, exportedAt: new Date().toISOString(), data: { players: st.players, courts: st.courts, cfg: st.cfg } };
+  const data = { app: 'mabar-badminton', format: 1, schema: L.SCHEMA, version: APP_VERSION, exportedAt: new Date().toISOString(), data: { players: st.players, courts: st.courts, cfg: st.cfg } };
   const text = JSON.stringify(data, null, 1), filename = `mabar-backup-${todayISO()}.json`;
   try {
     if (Native) { const r = await Native.saveText({ filename, text }); if (r && r.saved) toast('Backup tersimpan', null); return; }
@@ -393,6 +400,32 @@ if (Native) {
   $('chkUpd').hidden = true;
   $('updState').textContent = 'Pemeriksaan update tidak tersedia di tampilan ini.';
 }
+
+/* ---------- orientasi: jaga posisi scroll saat HP diputar ---------- */
+let anchor = null;
+const keepAnchor = () => {
+  const items = document.querySelectorAll('#list li[data-id]');
+  for (const li of items) { const r = li.getBoundingClientRect(); if (r.bottom > 60) { anchor = { id: li.dataset.id, top: r.top }; return; } }
+  anchor = null;
+};
+// Titik acuan dibekukan selama resize (scroll akibat perubahan layout tidak boleh menimpanya),
+// lalu dipulihkan hanya bila orientasi benar-benar berubah (keyboard muncul tidak ikut menggeser).
+let raf = 0, frozen = false, rt = 0;
+const mq = window.matchMedia('(orientation: landscape)');
+let orientBefore = mq.matches;
+window.addEventListener('scroll', () => { if (!frozen && !raf) raf = requestAnimationFrame(() => { raf = 0; if (!frozen) keepAnchor(); }); }, { passive: true });
+window.addEventListener('resize', () => {
+  frozen = true; clearTimeout(rt);
+  rt = setTimeout(() => {
+    const a = anchor, turned = mq.matches !== orientBefore;
+    orientBefore = mq.matches;
+    if (turned && a) {
+      const li = document.querySelector(`#list li[data-id="${CSS.escape(a.id)}"]`);
+      if (li) window.scrollBy(0, li.getBoundingClientRect().top - a.top);
+    }
+    frozen = false; keepAnchor();
+  }, 180);
+});
 
 render();
 })();

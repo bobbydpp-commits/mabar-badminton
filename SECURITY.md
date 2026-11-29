@@ -1,5 +1,20 @@
 # Keamanan
 
+## Laporan review keamanan: v1.1.0 (29 Nov 2026)
+
+**Perubahan yang direview:** orientasi bebas + layout 2 kolom, aturan komposisi cewek, ganti pemain manual, Selesai main, BAYAR/LUNAS, migrasi data skema 2, `src/logic.js`, test.
+**Hasil:** tidak ada temuan. Tidak ada izin, dependency, atau akses jaringan baru.
+
+| Cek | Hasil |
+|---|---|
+| Sink `innerHTML` baru (kartu lapangan, baris selesai/bayar, daftar pengganti) | Semua nama/ID lewat `esc()`; angka berasal dari data yang sudah divalidasi. Toast, dialog, dan rekap memakai `textContent`/teks biasa. |
+| CSP | Tidak berubah; `logic.js` dimuat sebagai skrip `'self'`. CI tetap memeriksa tidak ada inline script/style. |
+| Data baru (`done`, `paid`) | `sanitize()` hanya menerima `true` persis; `paid` dipaksa `false` bila belum selesai main. Skema 2 dengan migrasi otomatis dari 1.0.0 (dites). |
+| Pulihkan backup | Backup 1.0.0 dan 1.1.0 sama-sama diterima dan divalidasi ulang; aturan batas ukuran/jumlah tetap. |
+| Ganti pemain | Kandidat divalidasi ulang saat ditekan (data bisa berubah); tidak ada ID dari DOM yang dipakai tanpa dicari ulang di state. |
+| Orientasi | Tidak ada `screenOrientation` (dicek CI); `configChanges` mencegah Activity dibuat ulang saat diputar, jadi WebView dan data tidak hilang. |
+| Rantai pasok | `npm audit` 0 kerentanan; `npm test` ditambahkan ke CI dan rilis; Actions tetap di-pin SHA. |
+
 ## Laporan review keamanan: v1.0.0 (29 Nov 2026)
 
 **Cakupan:** web app (`src/`), proyek Android (`android/`), plugin native `MabarNativePlugin`, workflow GitHub Actions, dependency.

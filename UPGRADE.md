@@ -8,7 +8,9 @@ Dokumen ini untuk pemilik repo. Rilis dibuat otomatis oleh GitHub Actions saat k
 2. Naikkan versi di **`package.json`** (`"version": "1.0.1"`). Ini satu-satunya sumber versi:
    versi di Pengaturan, `versionName`, dan `versionCode` (= mayor×10000 + minor×100 + patch) diambil dari sini.
 3. Tulis ringkasan perubahan di **`release-notes.txt`** (satu-dua kalimat; tampil di aplikasi).
-4. Uji lokal: `npm ci`, `npm run build`, `npm run serve`, lalu buka http://localhost:5173.
+4. Uji lokal: `npm ci`, `npm test`, `npm run build`, `npm run serve`, lalu buka http://localhost:5173.
+   Logika murni (aturan cewek, saran, pengganti, migrasi data) ada di `src/logic.js` dan dites di `test/logic.test.js`.
+   Fitur baru yang mengubah aturan wajib punya test di sana.
 5. Jalankan **checklist keamanan** di bawah.
 6. Commit dan push ke `main`, lalu tunggu workflow **CI** hijau.
 7. Buat tag dan push:
@@ -33,7 +35,7 @@ Tag harus sama persis dengan `package.json` (`v` + versi). Kalau beda, rilis gag
 | `appId` / `applicationId` `com.mabar.badminton` | Android menganggapnya aplikasi lain, jadi data tidak ikut. |
 | Keystore rilis (file + alias + password) | APK dengan kunci lain tidak bisa dipasang di atas versi lama; pengguna harus uninstall dan datanya hilang. |
 | `server.androidScheme` `https` + `hostname` `localhost` di `capacitor.config.json` | localStorage terikat ke origin `https://localhost`. |
-| Kunci penyimpanan `mabar-app-v1` di `src/app.js` | Data lama dibaca dari kunci ini. Untuk mengubah format data, tambahkan migrasi di `sanitize()`, jangan ganti kuncinya. |
+| Kunci penyimpanan `mabar-app-v1` di `src/app.js` | Data lama dibaca dari kunci ini. Untuk mengubah format data, naikkan `SCHEMA` dan tambahkan migrasi di `sanitize()` (`src/logic.js`) beserta test-nya; jangan ganti kuncinya. |
 | URL GitHub Pages / nama repo | URL `version.json` dan prefix rilis dikunci di `MabarNativePlugin.java`. Kalau repo dipindah, rilis dulu versi yang menunjuk ke URL baru. |
 | `versionCode` hanya boleh naik | Android menolak downgrade. |
 
@@ -66,6 +68,7 @@ Tag harus sama persis dengan `package.json` (`v` + versi). Kalau beda, rilis gag
 Centang semua sebelum push tag. Item bertanda **(CI)** dicek otomatis dan rilis gagal kalau tidak lolos.
 
 **Izin & build Android**
+- [ ] (CI) Orientasi tidak dikunci (`screenOrientation` tidak ada); `manifest.webmanifest` `orientation: "any"`.
 - [ ] (CI) Izin APK hanya `INTERNET` dan `REQUEST_INSTALL_PACKAGES`.
 - [ ] (CI) Tidak `debuggable`; `allowBackup=false`; `usesCleartextTraffic=false`; `networkSecurityConfig` ada.
 - [ ] (CI) Tanda tangan APK = sertifikat di `android/signing-cert-sha256.txt`.
@@ -86,6 +89,7 @@ Centang semua sebelum push tag. Item bertanda **(CI)** dicek otomatis dan rilis 
 
 **Rantai pasok & rahasia**
 - [ ] (CI) `npm audit --audit-level=high` bersih.
+- [ ] (CI) `npm test` lulus (aturan cewek, urutan pengganti, migrasi).
 - [ ] Semua `uses:` di workflow di-pin ke SHA 40 karakter; `permissions:` minimum per job; `persist-credentials: false`.
 - [ ] Tidak ada rahasia di repo: `git grep -nI -E "BEGIN (RSA|PRIVATE)|password\s*=|gho_|ghp_"` kosong, tidak ada file keystore.
 - [ ] Data pemain contoh tidak ikut (repo Public): `SEED` kosong, tidak ada nama asli di commit.
@@ -95,3 +99,6 @@ Centang semua sebelum push tag. Item bertanda **(CI)** dicek otomatis dan rilis 
 - [ ] Mode pesawat: aplikasi tetap jalan normal; "Cek update" menampilkan pesan tidak ada internet.
 - [ ] Backup → Sesi baru → Pulihkan: data kembali. File JSON acak atau rusak ditolak.
 - [ ] PWA: setelah deploy, banner "Versi baru tersedia - Perbarui" muncul dan data tetap ada setelah diperbarui.
+- [ ] Putar HP portrait ↔ landscape: tidak ada yang terpotong, posisi daftar dan data tetap.
+- [ ] Saran tidak pernah membuat game 1/3 cewek atau 2 cewek satu tim vs 2 cowok; pesan muncul bila tidak ada susunan sah.
+- [ ] Selesai main → BAYAR → LUNAS → batal LUNAS (konfirmasi); Sesi baru mereset hitungan, selesai, dan bayar.
