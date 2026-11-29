@@ -20,7 +20,7 @@ let st = { v: L.SCHEMA, players: [], courts: emptyCourts(3), cfg: defaultCfg(), 
 try {
   const raw = localStorage.getItem(KEY);
   if (raw) {
-    try { st = sanitize(JSON.parse(raw)); }
+    try { const parsed = JSON.parse(raw); st = sanitize(parsed); if (parsed.v !== L.SCHEMA) localStorage.setItem(KEY, JSON.stringify(st)); /* migrasi tersimpan */ }
     catch (e) { try { localStorage.setItem(KEY + '-rusak-' + Date.now(), raw); } catch (_) { /* penuh */ } }
   }
 } catch (e) { /* storage tidak tersedia */ }
@@ -69,6 +69,7 @@ function renderCourts() {
 function view() {
   let ps = st.players.map((p, i) => ({ ...p, i }));
   if (st.f === 'P') ps = ps.filter(p => p.x === 'P');
+  else if (st.f === 'H') ps = ps.filter(p => p.here === true);
   else if (st.f !== 'all') ps = ps.filter(p => p.s.split('-').includes(st.f));
   if (st.sort === 'low') ps.sort((a, b) => a.c - b.c || a.i - b.i);
   if (st.sort === 'name') ps.sort((a, b) => a.n.localeCompare(b.n, 'id'));
@@ -77,7 +78,8 @@ function view() {
 function rowHtml(p, min, max) {
   const ci = courtOf(p.id), cc = ci >= 0 ? st.courts[ci] : null;
   const id = esc(p.id), nm = esc(p.n);
-  const sub = [p.done ? '<b class="dn">Selesai main</b>' : '', p.g ? 'join threads' : '', cc ? `<b>${cc.live ? 'Main' : 'Saran'} lap ${ci + 1}</b>` : '', p.on === false && !p.done ? 'tidak ikut saran' : ''].filter(Boolean).join(' · ');
+  const away = !p.done && p.here !== true;
+  const sub = [p.done ? '<b class="dn">Selesai main</b>' : '', away ? '<b class="away-l">belum datang</b>' : '', p.g ? 'join threads' : '', cc ? `<b>${cc.live ? 'Main' : 'Saran'} lap ${ci + 1}</b>` : '', p.on === false && !p.done ? 'tidak ikut saran' : ''].filter(Boolean).join(' · ');
   const subHtml = sub ? `<small>${sub}</small>` : '';
   if (p.done) {
     const pay = p.paid
@@ -85,22 +87,27 @@ function rowHtml(p, min, max) {
       : `<button class="pay" type="button" data-pay="${id}" aria-label="Tandai ${nm} sudah bayar">BAYAR</button>`;
     return `<li data-id="${id}" class="done${p.x === 'P' ? ' f' : ''}${p.paid ? ' is-paid' : ''}"><div class="info"><span class="no">${p.i + 1}</span><span class="nm">${nm}${subHtml}</span>${pay}<span class="cnt sm">${p.c}</span></div><div class="foot"><button class="mini" type="button" data-undone="${id}">Batal selesai</button></div></li>`;
   }
-  const cls = [p.x === 'P' ? 'f' : '', max > min && p.c === min ? 'low' : '', p.on === false ? 'off' : ''].join(' ');
-  return `<li data-id="${id}" class="${cls}"><button class="tap" type="button" data-inc="${id}" aria-label="Tambah main ${nm}"><span class="no">${p.i + 1}</span><span class="nm">${nm}${subHtml}</span>${skillBadge(p.s)}<span class="cnt ${p.c ? '' : 'zero'}">${p.c}</span></button><button class="minus" type="button" data-dec="${id}" aria-label="Kurangi ${nm}"${p.c ? '' : ' disabled'}>−</button><div class="foot"><button class="mini" type="button" data-done="${id}" aria-label="Selesai main ${nm}">Selesai main</button></div></li>`;
+  const cls = [p.x === 'P' ? 'f' : '', max > min && p.c === min ? 'low' : '', p.on === false ? 'off' : '', away ? 'away' : ''].join(' ');
+  const att = `<button class="att${away ? '' : ' on'}" type="button" role="checkbox" aria-checked="${!away}" data-here="${id}" aria-label="Sudah datang: ${nm}"><span class="box" aria-hidden="true">${away ? '' : '✓'}</span></button>`;
+  return `<li data-id="${id}" class="${cls}">${att}<button class="tap" type="button" data-inc="${id}" aria-label="Tambah main ${nm}"><span class="no">${p.i + 1}</span><span class="nm">${nm}${subHtml}</span>${skillBadge(p.s)}<span class="cnt ${p.c ? '' : 'zero'}">${p.c}</span></button><div class="foot"><button class="minus" type="button" data-dec="${id}" aria-label="Kurangi ${nm}"${p.c ? '' : ' disabled'}>−</button><button class="mini" type="button" data-done="${id}" aria-label="Selesai main ${nm}">Selesai main</button></div></li>`;
 }
 function render(popId) {
   renderHeader();
   const all = st.players;
   const cs = all.map(p => p.c), min = cs.length ? Math.min(...cs) : 0, max = cs.length ? Math.max(...cs) : 0;
-  const pay = L.paySummary(all);
-  $('stats').innerHTML = `<div class="st"><b>${all.length}</b><span>pemain (${all.filter(p => p.x === 'P').length} cewek)</span></div><div class="st"><b>${all.filter(p => p.c === 0).length}</b><span>belum main</span></div><div class="st"><b>${min}–${max}</b><span>jarak main</span></div>` +
+  const pay = L.paySummary(all), hs = L.hereSummary(all);
+  $('stats').innerHTML = `<div class="st"><b>${all.length}</b><span>pemain (${all.filter(p => p.x === 'P').length} cewek)</span></div><div class="st"><b>${hs.here}/${hs.total}</b><span>datang</span></div><div class="st"><b>${all.filter(p => p.c === 0).length}</b><span>belum main</span></div><div class="st"><b>${min}–${max}</b><span>jarak main</span></div>` +
     (pay.done ? `<div class="st"><b>${pay.paid}/${pay.done}</b><span>lunas</span></div>` : '');
+  $('hereSum').textContent = `${hs.here} dari ${hs.total} pemain sudah datang`;
+  $('hereSum').hidden = !hs.total;
+  $('allHere').disabled = !all.some(p => p.here !== true);
+  $('resetHere').disabled = !all.some(p => p.here === true);
   $('paySum').hidden = !pay.done;
   $('paySum').textContent = `${pay.paid} dari ${pay.done} pemain sudah lunas`;
   document.querySelectorAll('.chip').forEach(b => b.setAttribute('aria-pressed', b.dataset.f === st.f));
   $('sort').value = st.sort;
   $('editBtn').textContent = editing ? 'Selesai edit' : 'Edit nama, skill & cewek/cowok';
-  $('hint').textContent = editing ? 'Mode edit: ubah data, lalu tekan "Selesai edit".' : 'Tap nama pemain untuk menambah 1 permainan secara manual. Tombol − untuk mengurangi kalau salah tekan. "Selesai main" untuk pemain yang sudah pulang.';
+  $('hint').textContent = editing ? 'Mode edit: ubah data, lalu tekan "Selesai edit".' : 'Centang ✓ di kiri nama saat pemain sudah datang; hanya yang sudah datang masuk saran. Tap nama pemain untuk menambah 1 permainan secara manual. Tombol − untuk mengurangi kalau salah tekan. "Selesai main" untuk pemain yang sudah pulang.';
   renderCourts();
   const ps = view();
   $('list').innerHTML = ps.length ? ps.map(p => editing ?
@@ -154,7 +161,7 @@ function openPicker(ci, slot) {
   $('pickSub').textContent = `Lapangan ${ci + 1}${c.live ? ' · sedang main: +1 pindah ke pengganti' : ''} · urut paling cocok`;
   $('pickList').innerHTML = cands.length ? cands.map(p =>
     `<li><button type="button" class="cand${p.x === 'P' ? ' f' : ''}" data-pick="${esc(p.id)}"><span class="nm">${esc(p.n)}<small>${sexTxt(p)} · ${p.c}x main${p.on === false ? ' · tidak ikut saran' : ''}</small></span>${skillBadge(p.s)}<span class="cnt sm${p.c ? '' : ' zero'}">${p.c}</span></button></li>`).join('')
-    : '<li class="empty">Tidak ada pengganti yang tersedia dan sesuai aturan (4 cowok, 4 cewek, atau tiap tim 1 cowok + 1 cewek).</li>';
+    : '<li class="empty">Tidak ada pengganti: butuh pemain yang sudah datang, belum selesai main, tidak di lapangan lain, dan sesuai aturan (4 cowok, 4 cewek, atau tiap tim 1 cowok + 1 cewek).</li>';
   pickFocus = document.activeElement;
   $('pick').classList.add('show');
   const first = $('pickList').querySelector('button'); (first || $('pickClose')).focus();
@@ -176,6 +183,19 @@ $('pickList').addEventListener('click', e => {
 });
 
 /* ---------- daftar pemain ---------- */
+/** Kalau pemain dibatalkan kehadirannya saat masih di saran (belum Mulai), saran lapangan itu dikosongkan. */
+function clearSuggestionsWithout() {
+  const cleared = [];
+  st.courts.forEach((c, i) => { if (c && !c.live && c.ids.some(id => { const p = find(id); return !p || p.here !== true; })) { st.courts[i] = null; cleared.push(i + 1); } });
+  return cleared;
+}
+function toggleHere(p) {
+  const s = snapshot();
+  p.here = p.here !== true;
+  const cleared = p.here ? [] : clearSuggestionsWithout();
+  save(); render();
+  toast(`${p.n} ${p.here ? 'sudah datang' : 'ditandai belum datang'}.${cleared.length ? ` Saran lapangan ${cleared.join(', ')} dikosongkan.` : ''}`, () => restoreSnap(s));
+}
 function markDone(p) {
   const prev = { done: p.done, paid: p.paid }, ci = courtOf(p.id), court = ci >= 0 ? st.courts[ci] : null;
   p.done = true;
@@ -186,8 +206,9 @@ function markDone(p) {
 }
 $('list').addEventListener('click', e => {
   const t = s => e.target.closest(s);
-  const inc = t('[data-inc]'), dec = t('[data-dec]'), del = t('[data-del]'), dn = t('[data-done]'), und = t('[data-undone]'), pay = t('[data-pay]');
-  if (inc) { const p = find(inc.dataset.inc); if (!p || p.done) return; p.c++; save(); render(p.id); toast(`${p.n} +1 → ${p.c}x main`, () => { p.c--; }); }
+  const hr = t('[data-here]'), inc = t('[data-inc]'), dec = t('[data-dec]'), del = t('[data-del]'), dn = t('[data-done]'), und = t('[data-undone]'), pay = t('[data-pay]');
+  if (hr) { const p = find(hr.dataset.here); if (p && !p.done) toggleHere(p); }
+  else if (inc) { const p = find(inc.dataset.inc); if (!p || p.done) return; p.c++; save(); render(p.id); toast(`${p.n} +1 → ${p.c}x main`, () => { p.c--; }); }
   else if (dec) { const p = find(dec.dataset.dec); if (p && p.c > 0) { p.c--; save(); render(); toast(`${p.n} −1 → ${p.c}x main`, () => { p.c++; }); } }
   else if (dn) { const p = find(dn.dataset.done); if (p && !p.done) markDone(p); }
   else if (und) { const p = find(und.dataset.undone); if (!p) return; const paid = p.paid; p.done = false; p.paid = false; save(); render(); toast(`${p.n} batal selesai${paid ? ' (status lunas dihapus)' : ''}`, () => { p.done = true; p.paid = paid; }); }
@@ -217,12 +238,24 @@ $('add').onclick = () => {
   st.players.push(mk(n, $('newSkill').value, 0, $('newSex').value)); $('newName').value = ''; save(); render(); toast(`${n} ditambahkan`, () => { st.players.pop(); });
 };
 $('newName').addEventListener('keydown', e => { if (e.key === 'Enter') $('add').click(); });
-function snapshot() { return { ps: st.players.map(p => ({ p, c: p.c, done: p.done, paid: p.paid })), courts: st.courts.slice(), cfg: { ...st.cfg } }; }
-function restoreSnap(s) { s.ps.forEach(o => { o.p.c = o.c; o.p.done = o.done; o.p.paid = o.paid; }); st.courts = s.courts; st.cfg = s.cfg; }
+function snapshot() { return { ps: st.players.map(p => ({ p, c: p.c, done: p.done, paid: p.paid, here: p.here })), courts: st.courts.slice(), cfg: { ...st.cfg } }; }
+function restoreSnap(s) { s.ps.forEach(o => { o.p.c = o.c; o.p.done = o.done; o.p.paid = o.paid; o.p.here = o.here; }); st.courts = s.courts; st.cfg = s.cfg; }
 $('reset').onclick = () => ask('Reset jumlah main semua pemain ke 0 dan kosongkan lapangan?', () => {
   const s = snapshot(); st.players.forEach(p => { p.c = 0; }); st.courts = emptyCourts(st.cfg.courts);
   save(); render(); toast('Semua direset', () => restoreSnap(s));
 });
+$('allHere').onclick = () => {
+  const n = st.players.filter(p => p.here !== true).length; if (!n) return;
+  ask(`Tandai ${n} pemain yang belum datang sebagai sudah datang?`, () => {
+    const s = snapshot(); st.players.forEach(p => { p.here = true; });
+    save(); render(); toast(`${n} pemain ditandai sudah datang`, () => restoreSnap(s));
+  }, 'Tandai semua');
+};
+$('resetHere').onclick = () => ask('Reset kehadiran? Semua pemain ditandai belum datang. Saran lapangan yang belum Mulai dikosongkan; lapangan yang sedang main tetap.', () => {
+  const s = snapshot(); st.players.forEach(p => { p.here = false; });
+  const cleared = clearSuggestionsWithout();
+  save(); render(); toast(`Kehadiran direset${cleared.length ? `, saran lapangan ${cleared.join(', ')} dikosongkan` : ''}`, () => restoreSnap(s), 6000);
+}, 'Reset kehadiran');
 $('finishAll').onclick = () => ask('Selesai main untuk semua? Semua lapangan ditutup dan semua pemain ditandai selesai main hari ini. Status bayar tidak berubah.', () => {
   const s = snapshot(); st.courts = emptyCourts(st.cfg.courts); st.players.forEach(p => { p.done = true; });
   save(); render(); toast('Semua selesai main. Tandai yang sudah bayar.', () => restoreSnap(s), 6000);
@@ -285,9 +318,9 @@ $('cfSave').onclick = () => {
   const lost = st.courts.slice(courts).filter(Boolean);
   if (lost.length) ask(`${lost.length} lapangan yang sedang terisi akan dihapus (hitungan main tetap). Lanjut?`, apply); else apply();
 };
-$('newSession').onclick = () => ask('Mulai sesi baru? Hitungan main, status selesai main, dan status bayar semua pemain direset, lapangan dikosongkan. Daftar pemain tetap. Tanggal diganti ke hari ini.', () => {
+$('newSession').onclick = () => ask('Mulai sesi baru? Hitungan main, kehadiran, status selesai main, dan status bayar semua pemain direset, lapangan dikosongkan. Daftar pemain tetap. Tanggal diganti ke hari ini.', () => {
   const s = snapshot();
-  st.players.forEach(p => { p.c = 0; p.done = false; p.paid = false; });
+  st.players.forEach(p => { p.c = 0; p.here = false; p.done = false; p.paid = false; });
   st.courts = emptyCourts(st.cfg.courts); st.cfg = { ...st.cfg, date: todayISO() };
   save(); render(); closeSettings(); toast('Sesi baru dimulai', () => restoreSnap(s));
 });

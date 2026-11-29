@@ -100,5 +100,6 @@ Centang semua sebelum push tag. Item bertanda **(CI)** dicek otomatis dan rilis 
 - [ ] Backup → Sesi baru → Pulihkan: data kembali. File JSON acak atau rusak ditolak.
 - [ ] PWA: setelah deploy, banner "Versi baru tersedia - Perbarui" muncul dan data tetap ada setelah diperbarui.
 - [ ] Putar HP portrait ↔ landscape: tidak ada yang terpotong, posisi daftar dan data tetap.
+- [ ] Kehadiran: hanya pemain "Sudah datang" yang masuk saran & daftar pengganti; batal datang mengosongkan saran yang belum Mulai; Tandai semua / Reset kehadiran bisa dibatalkan.
 - [ ] Saran tidak pernah membuat game 1/3 cewek atau 2 cewek satu tim vs 2 cowok; pesan muncul bila tidak ada susunan sah.
 - [ ] Selesai main → BAYAR → LUNAS → batal LUNAS (konfirmasi); Sesi baru mereset hitungan, selesai, dan bayar.

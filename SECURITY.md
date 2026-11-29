@@ -1,5 +1,18 @@
 # Keamanan
 
+## Laporan review keamanan: v1.2.0 (29 Nov 2026)
+
+**Perubahan yang direview:** fitur kehadiran (centang "Sudah datang", filter, ringkasan, Tandai semua datang, Reset kehadiran), skema data 3 + migrasi.
+**Hasil:** tidak ada temuan. Tidak ada izin, dependency, atau akses jaringan baru.
+
+| Cek | Hasil |
+|---|---|
+| Sink `innerHTML` baru (tombol centang, label "belum datang") | Nama dan ID lewat `esc()`; `aria-checked` hanya `true`/`false` dari boolean. |
+| Data baru (`here`) | `sanitize()` hanya memakai nilai boolean; data lama tanpa field dianggap sudah datang (sesi berjalan tidak terputus). Migrasi langsung disimpan saat aplikasi dibuka. |
+| Aturan saran | Saran dan pengganti memakai satu fungsi `isAvailable()` (sudah datang + belum selesai) — dites 500 percobaan acak. |
+| CSP / inline | Tidak berubah; tidak ada style atau script inline baru (dicek CI). |
+| Rantai pasok | `npm audit` 0 kerentanan; 18 test di CI. |
+
 ## Laporan review keamanan: v1.1.0 (29 Nov 2026)
 
 **Perubahan yang direview:** orientasi bebas + layout 2 kolom, aturan komposisi cewek, ganti pemain manual, Selesai main, BAYAR/LUNAS, migrasi data skema 2, `src/logic.js`, test.

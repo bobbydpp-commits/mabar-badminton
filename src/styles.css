@@ -184,3 +184,19 @@ li.is-paid{border-color:var(--c)}
 /* Kartu lapangan menyesuaikan lebar kolomnya sendiri (portrait sempit maupun kolom kiri landscape). */
 .col-courts{container-type:inline-size}
 @container (max-width:440px){.match{grid-template-columns:minmax(0,1fr)}.vs{text-align:center}}
+
+/* --- v1.2: kehadiran --- */
+.att{flex:none;width:44px;min-height:56px;margin-left:-6px;display:grid;place-items:center;border:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.att .box{width:28px;height:28px;border-radius:8px;border:2px solid var(--mute);display:grid;place-items:center;font:800 18px/1 Barlow,sans-serif;color:#fff;background:var(--card)}
+.att.on .box{background:var(--court);border-color:var(--court)}
+li.away .tap,li.away .foot{opacity:.5}
+li.away{background-color:transparent;border-style:dashed}
+.nm small b.away-l{display:inline-block;color:var(--mute);border:1px dashed var(--mute);border-radius:5px;padding:0 6px;font-size:12px;font-weight:600}
+li .foot{align-items:center}
+li .foot .minus{width:44px;height:40px}
+.heresum{margin:0 0 8px;font-weight:600;color:var(--court)}
+:root[data-theme=dark] .heresum{color:#7fa8ec}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .heresum{color:#7fa8ec}}
+.att-row{margin-bottom:10px}
+.att-row .btn{flex:1 1 150px}
+.att-row .btn:disabled{opacity:.45;cursor:default}

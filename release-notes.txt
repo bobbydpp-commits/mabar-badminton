@@ -1,1 +1,1 @@
-Bisa portrait & landscape (2 kolom), aturan komposisi cewek di saran, ganti pemain manual, Selesai main, dan status BAYAR/LUNAS di rekap.
+Fitur kehadiran: centang "Sudah datang", hanya yang hadir masuk saran & pengganti, filter dan ringkasan kehadiran, Tandai semua datang / Reset kehadiran.

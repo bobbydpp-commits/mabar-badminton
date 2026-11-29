@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const L = require('../src/logic.js');
 
 let n = 0;
-const P = (x, s = 'B', c = 0, extra = {}) => ({ id: 'id' + (++n), n: 'Pemain' + n, s, g: 0, x, c, on: true, done: false, paid: false, ...extra });
+const P = (x, s = 'B', c = 0, extra = {}) => ({ id: 'id' + (++n), n: 'Pemain' + n, s, g: 0, x, c, on: true, here: true, done: false, paid: false, ...extra });
 const seeded = seed => () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
 const byId = ps => new Map(ps.map(p => [p.id, p]));
 const fem = (ps, ids) => ids.map(id => byId(ps).get(id)).filter(L.isF).length;
@@ -135,7 +135,7 @@ test('migrasi: data versi 1.0.0 terbaca, status selesai/bayar default false', ()
   const st = L.sanitize(v1);
   assert.equal(st.v, L.SCHEMA);
   assert.equal(st.players.length, 2);
-  assert.deepEqual(st.players.map(p => [p.c, p.done, p.paid, p.on]), [[3, false, false, true], [1, false, false, false]]);
+  assert.deepEqual(st.players.map(p => [p.c, p.done, p.paid, p.on, p.here]), [[3, false, false, true, true], [1, false, false, false, true]]);
   assert.equal(st.courts[0], null, 'lapangan dengan pemain tak dikenal dibuang');
   assert.equal(st.sort, 'low');
 });
@@ -144,4 +144,57 @@ test('sanitize: lunas tanpa selesai main ditolak, tipe aneh dinormalkan', () => 
   const st = L.sanitize({ players: [{ id: 'a1', n: 'X', done: 'yes', paid: true }, { id: 'a2', n: 'Y', done: true, paid: true }] });
   assert.deepEqual(st.players.map(p => [p.done, p.paid]), [[false, false], [true, true]]);
   assert.deepEqual(L.paySummary(st.players), { done: 1, paid: 1 });
+});
+
+/* ---------- kehadiran (1.2.0) ---------- */
+
+test('kehadiran: saran tidak pernah memilih pemain belum datang (acak, 500 percobaan)', () => {
+  const rng = seeded(2026);
+  for (let t = 0; t < 500; t++) {
+    const count = 4 + Math.floor(rng() * 16);
+    const ps = Array.from({ length: count }, () => P(rng() < 0.4 ? 'P' : 'L', L.SKILLS[Math.floor(rng() * 6)], Math.floor(rng() * 4),
+      { here: rng() < 0.6, done: rng() < 0.1, on: rng() < 0.9 }));
+    const courts = [null, null, null, null];
+    for (let ci = 0; ci < 4; ci++) {
+      const s = L.suggest(ps, courts, ci, null, rng);
+      if (s.error) { assert.ok(/datang|aturan/.test(s.error), s.error); continue; }
+      const m = byId(ps);
+      for (const id of s.ids) {
+        const p = m.get(id);
+        assert.equal(p.here, true, `percobaan ${t}: ${p.n} belum datang tapi dipilih`);
+        assert.equal(p.done, false);
+      }
+      courts[ci] = s;
+    }
+  }
+});
+
+test('kehadiran: kurang dari 4 yang datang -> pesan jelas, tanpa game', () => {
+  const ps = [P('L'), P('L'), P('L'), P('L', 'B', 0, { here: false }), P('L', 'B', 0, { here: false })];
+  const s = L.suggest(ps, [null], 0, null, seeded(9));
+  assert.equal(s.ids, undefined);
+  assert.match(s.error, /sudah datang dan siap main baru 3 \(butuh 4\)/);
+});
+
+test('kehadiran: pemain di lapangan lain dan yang selesai tidak dihitung', () => {
+  const a = [P('L'), P('L'), P('L'), P('L')], b = [P('L'), P('L'), P('L'), P('L', 'B', 0, { done: true })];
+  const courts = [{ ids: a.map(p => p.id), live: true }, null];
+  const s = L.suggest([...a, ...b], courts, 1, null, seeded(4));
+  assert.match(s.error, /baru 3/);
+});
+
+test('kehadiran: daftar pengganti hanya pemain yang sudah datang', () => {
+  const q = [P('L'), P('L'), P('L'), P('L')];
+  const yes = P('L', 'B', 5), no = P('L', 'B', 0, { here: false }), fin = P('L', 'B', 0, { done: true });
+  const ps = [...q, yes, no, fin];
+  const got = L.replacementCandidates(ps, [{ ids: q.map(p => p.id), live: false }], 0, 2).map(p => p.id);
+  assert.deepEqual(got, [yes.id]);
+});
+
+test('kehadiran: pemain baru otomatis sudah datang; data lama tanpa field dianggap datang', () => {
+  assert.equal(L.mk('Baru', 'B').here, true);
+  const st = L.sanitize({ players: [{ id: 'a1', n: 'Lama' }, { id: 'a2', n: 'Belum', here: false }, { id: 'a3', n: 'Aneh', here: 'ya' }] });
+  assert.deepEqual(st.players.map(p => p.here), [true, false, true]);
+  assert.deepEqual(L.hereSummary(st.players), { here: 2, total: 3 });
+  assert.equal(st.v, 3);
 });

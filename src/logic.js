@@ -6,9 +6,9 @@
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.MabarLogic = Object.freeze(api);
 })(typeof self !== 'undefined' ? self : globalThis, function () {
-  const SCHEMA = 2;
+  const SCHEMA = 3;
   const SKILLS = ['A', 'A-B', 'B', 'C-B', 'C', '0'];
-  const FILTERS = ['all', 'A', 'B', 'C', 'P'];
+  const FILTERS = ['all', 'A', 'B', 'C', 'P', 'H'];
   const SORTS = ['list', 'low', 'name'];
   const MAX_PLAYERS = 300, MAX_COURTS = 8, MAX_NAME = 60;
 
@@ -30,7 +30,7 @@
   const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   let uid = 0;
   const newId = () => 'p' + (++uid) + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  const mk = (n, s, g, x) => ({ id: newId(), n: cleanText(n, MAX_NAME) || 'Tanpa nama', s: normSkill(s), g: g ? 1 : 0, x: x === 'P' ? 'P' : 'L', c: 0, on: true, done: false, paid: false });
+  const mk = (n, s, g, x) => ({ id: newId(), n: cleanText(n, MAX_NAME) || 'Tanpa nama', s: normSkill(s), g: g ? 1 : 0, x: x === 'P' ? 'P' : 'L', c: 0, on: true, here: true, done: false, paid: false });
   const defaultCfg = () => ({ title: 'Mabar Badminton', date: todayISO(), start: '17:00', end: '19:00', courts: 3 });
   const emptyCourts = n => Array.from({ length: n }, () => null);
   const courtKey = ids => ids.slice().sort().join();
@@ -63,12 +63,19 @@
     return best;
   }
 
+  /** Boleh dipakai saran/pengganti: sudah datang dan belum selesai main. */
+  const isAvailable = p => !!p && p.here === true && !p.done;
+  const shortMsg = (n, extra) => `Pemain yang sudah datang dan siap main baru ${n} (butuh 4).${extra ? ' ' + extra : ''} Centang "Sudah datang" di daftar pemain.`;
+
   /** Saran 4 pemain untuk lapangan ci: paling jarang main, skill mirip, tim seimbang, sesuai aturan cewek.
       Mengembalikan {ids,key,live:false} atau {error}. */
   function suggest(players, courts, ci, avoid, rng = Math.random) {
     const busy = new Set(courts.flatMap((c, i) => c && i !== ci ? c.ids : []));
-    const av = players.filter(p => p.on !== false && !p.done && !busy.has(p.id)).map(p => ({ p, r: rng() }));
-    if (av.length < 4) return { error: 'Pemain yang tersedia kurang dari 4' };
+    const av = players.filter(p => isAvailable(p) && p.on !== false && !busy.has(p.id)).map(p => ({ p, r: rng() }));
+    if (av.length < 4) {
+      const resting = players.filter(p => isAvailable(p) && p.on === false && !busy.has(p.id)).length;
+      return { error: shortMsg(av.length, resting ? `${resting} lainnya sedang tidak ikut saran.` : '') };
+    }
     av.sort((a, b) => a.p.c - b.p.c || a.r - b.r);
     const pool = av.slice(0, Math.min(av.length, 10)).map(o => o.p);
     let best = null; const n = pool.length;
@@ -97,7 +104,7 @@
     const old = cur[slot];
     const base = lvl(old ? old.s : '0');
     return players
-      .filter(p => !busy.has(p.id) && !p.done)
+      .filter(p => !busy.has(p.id) && isAvailable(p))
       .filter(p => { const q = cur.slice(); q[slot] = p; return q.every(Boolean) ? isValidGame(q) : true; })
       .map(p => ({ p, d: Math.abs(lvl(p.s) - base) }))
       .sort((a, b) => a.p.c - b.p.c || a.d - b.d || a.p.n.localeCompare(b.p.n, 'id'))
@@ -120,6 +127,7 @@
     return change;
   }
 
+  const hereSummary = players => ({ here: players.filter(p => p.here === true).length, total: players.length });
   const paySummary = players => { const d = players.filter(p => p.done); return { done: d.length, paid: d.filter(p => p.paid).length }; };
 
   /** Membangun state baru yang bersih dari data mentah (localStorage / backup), termasuk migrasi versi lama. */
@@ -144,7 +152,9 @@
       const id = typeof p.id === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(p.id) && !seen.has(p.id) ? p.id : newId();
       seen.add(id);
       const done = p.done === true;
-      players.push({ id, n, s: normSkill(p.s), g: p.g ? 1 : 0, x: p.x === 'P' ? 'P' : 'L', c: intIn(p.c, 0, 9999, 0), on: p.on !== false, done, paid: done && p.paid === true });
+      // Migrasi: data sebelum 1.2.0 belum punya kehadiran -> dianggap sudah datang agar sesi yang berjalan tidak terputus.
+      const here = typeof p.here === 'boolean' ? p.here : true;
+      players.push({ id, n, s: normSkill(p.s), g: p.g ? 1 : 0, x: p.x === 'P' ? 'P' : 'L', c: intIn(p.c, 0, 9999, 0), on: p.on !== false, here, done, paid: done && p.paid === true });
     }
     const used = new Set();
     const courts = emptyCourts(cfg.courts).map((_, i) => {
@@ -161,6 +171,6 @@
   return {
     SCHEMA, SKILLS, FILTERS, SORTS, MAX_PLAYERS, MAX_COURTS, MAX_NAME,
     cleanText, normSkill, intIn, validDate, validTime, todayISO, newId, mk, defaultCfg, emptyCourts, courtKey,
-    lvl, isF, isValidGame, canFormGame, bestSplit, suggest, replacementCandidates, applyReplacement, paySummary, sanitize
+    lvl, isF, isAvailable, hereSummary, isValidGame, canFormGame, bestSplit, suggest, replacementCandidates, applyReplacement, paySummary, sanitize
   };
 });
